@@ -22,6 +22,12 @@ from app.services.penalty import PenaltyService
 from app.services.history import HistoryService
 from app.services.batch import BatchService
 from app.services.report import ReportService
+from app.services.ledgers import (
+    LabelArchiveService,
+    LabelEventService,
+    RevalidationService,
+    SampleLabelService,
+)
 
 SERVICES: dict[str, BaseModuleService] = {
     "contract": ContractService(),
@@ -44,6 +50,10 @@ SERVICES: dict[str, BaseModuleService] = {
     "history": HistoryService(),
     "batch": BatchService(),
     "report": ReportService(),
+    "sample_label": SampleLabelService(),
+    "label_event": LabelEventService(),
+    "label_archive": LabelArchiveService(),
+    "revalidation": RevalidationService(),
 }
 
 

@@ -6,6 +6,9 @@
         <p class="page-desc">{{ meta.desc }}</p>
       </div>
       <div class="page-actions">
+        <button v-if="meta.traceView === 'revalidation'" class="btn" data-testid="pending-scope" type="button" @click="openPendingScope">
+          查看待复验范围
+        </button>
         <button class="btn primary" data-testid="open-create" type="button" @click="openCreate">
           登记{{ meta.entity }}
         </button>
@@ -60,6 +63,15 @@
             >
               {{ action }}
             </button>
+            <button
+              v-if="meta.traceView && meta.traceView !== 'revalidation'"
+              class="link"
+              type="button"
+              :data-testid="`trace-${row.id}`"
+              @click="openTrace(row)"
+            >
+              办理路径
+            </button>
           </td>
         </tr>
         <tr v-if="!rows.length">
@@ -69,6 +81,16 @@
         </tr>
       </tbody>
     </table></div>
+
+    <div v-if="traceVisible" class="modal-backdrop" data-testid="trace-modal">
+      <div class="modal trace-modal">
+        <h3>{{ traceTitle }}</h3>
+        <pre class="trace-body" data-testid="trace-content">{{ traceText }}</pre>
+        <div class="page-actions">
+          <button class="btn primary" type="button" @click="traceVisible = false">关闭</button>
+        </div>
+      </div>
+    </div>
 
     <div v-if="showCreate" class="modal-backdrop" data-testid="create-modal">
       <form class="modal" @submit.prevent="submitCreate">
@@ -99,6 +121,7 @@ import { computed, onMounted, ref } from 'vue'
 import {
   createEntry,
   downloadEntries,
+  fetchTrace,
   listEntries,
   moduleMeta,
   runAction as applyAction,
@@ -168,13 +191,53 @@ async function submitCreate() {
 async function runAction(action: string, row: EntryRow) {
   errorMessage.value = ''
   try {
-    const result = await applyAction(meta.key, Number(row.id), action)
+    const values = collectActionValues(action)
+    const result = await applyAction(meta.key, Number(row.id), action, values)
     if (!result.ok) throw new Error(result.message)
     await reload()
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : '操作失败'
   }
 }
+
+function collectActionValues(action: string): Record<string, string> {
+  const prompt = meta.actionPrompts?.[action]
+  if (!prompt) return {}
+  const input = window.prompt(prompt.label)
+  if (input === null) throw new Error('已取消操作')
+  return { [prompt.field]: input }
+}
+
+const traceVisible = ref(false)
+const traceTitle = ref('')
+const traceText = ref('')
+
+async function openTrace(row: EntryRow) {
+  if (!meta.traceView) return
+  errorMessage.value = ''
+  try {
+    const data = await fetchTrace(meta.traceView, Number(row.id))
+    traceTitle.value = `${meta.name} #${row.id} 办理路径`
+    traceText.value = JSON.stringify(data, null, 2)
+    traceVisible.value = true
+  } catch (error) {
+    errorMessage.value = error instanceof Error ? error.message : '追溯视图读取失败'
+  }
+}
+
+async function openPendingScope() {
+  errorMessage.value = ''
+  try {
+    const data = await fetchTrace('revalidation', 0)
+    traceTitle.value = '当前待复验范围'
+    traceText.value = JSON.stringify(data, null, 2)
+    traceVisible.value = true
+  } catch (error) {
+    errorMessage.value = error instanceof Error ? error.message : '待复验范围读取失败'
+  }
+}
+
+defineExpose({ openPendingScope })
 
 let requestNumber = 0
 async function reload() {

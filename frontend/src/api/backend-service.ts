@@ -38,11 +38,31 @@ export async function runAction(
   key: string,
   id: number,
   action: string,
+  values: Record<string, string> = {},
 ): Promise<ActionResult> {
   const response = await request(`/api/${key}/${id}/actions`, {
     method: 'POST',
-    body: JSON.stringify({ action }),
+    body: JSON.stringify({ action, values }),
   })
+  return await response.json()
+}
+
+/** 标注办理路径的只读追溯视图，按模块类型分派到 /api/lineage。 */
+export async function fetchTrace(
+  view: string,
+  id: number,
+): Promise<Record<string, unknown>> {
+  const path: Record<string, string> = {
+    sampleLineage: `/api/lineage/samples/${id}`,
+    feedbackTrace: `/api/lineage/feedback/${id}`,
+    modelAcceptance: `/api/lineage/models/${id}/acceptance`,
+    revalidation: '/api/lineage/revalidation/pending',
+  }
+  const response = await request(path[view])
+  if (!response.ok) {
+    const detail = await response.json().catch(() => ({}))
+    throw new Error(detail.detail ?? '追溯视图读取失败')
+  }
   return await response.json()
 }
 

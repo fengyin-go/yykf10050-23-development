@@ -65,11 +65,27 @@ class BaseModuleService:
         self.after_create(entry)
         return entry, []
 
-    def run_action(self, entry_id: int, action: str) -> tuple[dict[str, Any] | None, str]:
+    def run_action(
+        self,
+        entry_id: int,
+        action: str,
+        values: dict[str, Any] | None = None,
+        remark: str | None = None,
+    ) -> tuple[dict[str, Any] | None, str]:
         with store.edit(self.MODULE):
-            return self._run_action(entry_id, action)
+            return self._run_action(entry_id, action, values or {}, remark)
 
-    def _run_action(self, entry_id: int, action: str) -> tuple[dict[str, Any] | None, str]:
+    def is_pending(self, target_status: str, action: str) -> bool:
+        """状态是否仍待处理；默认终态（已确认/最后一个状态）不再待办。"""
+        return target_status not in ("已确认", self.STATUS_ORDER[-1])
+
+    def _run_action(
+        self,
+        entry_id: int,
+        action: str,
+        values: dict[str, Any] | None = None,
+        remark: str | None = None,
+    ) -> tuple[dict[str, Any] | None, str]:
         entry = store.find(self.MODULE, entry_id)
         if entry is None:
             return None, f"{self.ENTITY} {entry_id} 不存在或已归档"
@@ -85,9 +101,9 @@ class BaseModuleService:
                    for row in store.rows(hold['source'])):
                 return None, hold['message']
         entry["status"] = target
-        entry["pending"] = target not in ("已确认", self.STATUS_ORDER[-1])
+        entry["pending"] = self.is_pending(target, action)
         entry["abnormal"] = action in self.NEGATIVE_ACTIONS
-        self.after_action(entry, action)
+        self.after_action(entry, action, values or {}, remark)
         return entry, f"{self.ENTITY}已{action}"
 
     def domain_snapshot(self) -> dict[str, Any]:
@@ -107,8 +123,8 @@ class BaseModuleService:
         }
 
 
-    def after_create(self, entry):
+    def after_create(self, entry, values=None):
         pass
 
-    def after_action(self, entry, action):
+    def after_action(self, entry, action, values=None, remark=None):
         pass
